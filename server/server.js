@@ -13,7 +13,8 @@ const pool = mysql.createPool({
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
   waitForConnections: true,
-  connectionLimit: 10
+  connectionLimit: 10,
+  allowPublicKeyRetrieval: true
 });
 
 class HttpError extends Error {
@@ -114,6 +115,34 @@ app.post('/api/orders', async (req, res) => {
     res.status(500).json({ error: 'Ошибка сервера' });
   } finally {
     conn.release();
+  }
+});
+
+// ---------- Поиск ----------
+// НЕБЕЗОПАСНЫЙ вариант (только для демонстрации атаки): запрос собирается склейкой строк
+app.get('/api/search-unsafe', async (req, res) => {
+  try {
+    const q = req.query.title || '';
+    const sql = "SELECT id, title, price FROM products WHERE title LIKE '%" + q + "%'";
+    const [rows] = await pool.query(sql);
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// БЕЗОПАСНЫЙ вариант: значение передаётся параметром
+app.get('/api/search', async (req, res) => {
+  try {
+    const q = req.query.title || '';
+    const [rows] = await pool.execute(
+      'SELECT id, title, price FROM products WHERE title LIKE ?',
+      ['%' + q + '%']
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Ошибка сервера' });
   }
 });
 
